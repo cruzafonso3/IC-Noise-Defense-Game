@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt"><head><meta charset="utf-8"><title>IC Tower Defense</title>
+<meta name="claude:search" content="Jogo 3D de defesa de torres em duelo contra o computador ou a solo, com tema de eletrónica e em português. Protege-se um circuito integrado montando resistências, LEDs, condensadores, bobinas, lasers, transístores, transformadores e pilhas numa placa, contra eletrões, sinais AC e sobretensões. Menu com três modos: duelo, sobrevivência a solo com recordes, e laboratório livre com carga ilimitada. Câmara livre com rotação e zoom. Tower defense, circuit board battle game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--chip:#1e2024;--pit:#111215;--key:#34373e;--ink:#f3f1ea;--cu:#ffb066;--foe:#ff6257}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--chip);color:var(--ink);font:500 16px/1.3 "Saira Semi Condensed","Arial Narrow",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+b,h1,h2{font-weight:700}
+button{font:inherit;font-weight:700;color:inherit;border:0;cursor:pointer;min-height:44px;border-radius:6px;background:var(--key);touch-action:manipulation}
+button:hover{background:#454953}button:focus-visible{outline:3px solid var(--cu);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body data-s="menu">
+<style>
+header{display:flex;align-items:center;gap:6px 14px;padding:6px max(12px,2vw);flex-wrap:wrap;justify-content:space-between}
+header div{display:flex;gap:8px;align-items:center}
+.hp{flex:1 1 120px;max-width:300px;flex-wrap:wrap}.hp span{flex:1;font-size:15px;white-space:nowrap}.hp b{font-size:21px}
+.hp i{flex:1 0 100%;height:9px;border-radius:2px;background:var(--pit);overflow:hidden}.hp i::after{content:"";display:block;height:100%;width:var(--v,100%);background:#4fd07a;transition:width .3s}
+.hp.foe i::after{background:var(--foe);margin-left:auto}.foe{text-align:right;flex-direction:row-reverse}
+#round{font-size:15px;text-align:center;line-height:1.15}#round b{display:block;font-size:20px}
+header button{width:44px}
+main{flex:1;position:relative;background:linear-gradient(#a9c9dd,#5f93b8 45%,#2f6a96)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas.drag{cursor:grabbing}canvas.put{cursor:crosshair}
+#msg{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);margin:0;background:var(--chip);padding:8px 16px;border-radius:6px;font-size:15px;text-align:center;max-width:calc(100% - 150px);width:max-content;pointer-events:none}
+body[data-s=menu]>header,body[data-s=menu]>footer,body[data-s=menu] #view,body[data-s=menu] #next{display:none}
+#rec{text-align:right;justify-content:flex-end}#rec span{flex:none}#next{position:absolute;right:10px;bottom:10px;padding:8px 16px;background:var(--cu);color:#2a1606}#next:hover{background:#ffc48d}
+#view{position:absolute;left:10px;bottom:10px;display:grid;gap:6px}#view button{width:44px;font-size:22px;line-height:1;background:#1e2024dd}#view svg{display:block;margin:auto}
+</style>
+<header>
+ <div class="hp" id="me"><span>O teu IC</span><b>100</b><i></i></div>
+ <div id="round"><span><b>Ronda 0</b><span></span></span></div>
+ <div class="hp foe" id="foe"><span>IC adversário</span><b>100</b><i></i></div>
+ <div class="hp" id="rec" hidden><span></span><b></b></div>
+ <div><button id="speed" aria-label="Velocidade">1×</button><button id="pause" aria-label="Pausa"><svg width="16" height="16" fill="currentColor"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg></button><button id="snd" aria-label="Som" aria-pressed="true"><svg width="20" height="18" fill="currentColor"><path d="M0 6h4l6-5v16l-6-5H0z"/><path id="wav" d="M13 5q4 4 0 8M16 2q7 7 0 14" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="home" aria-label="Menu"><svg width="18" height="16" stroke="currentColor" stroke-width="3"><path d="M0 2h18M0 8h18M0 14h18"/></svg></button></div>
+</header>
+<main><canvas id="c" aria-label="Campo de jogo. Arrasta para rodar, roda do rato para aproximar"></canvas>
+<div id="view"><button id="zin" aria-label="Aproximar">+</button><button id="zout" aria-label="Afastar">−</button><button id="zre" aria-label="Repor a câmara"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 5v5h5M4.6 9.6A6.6 6.6 0 1 1 4 13"/></svg></button></div>
+<button id="next" hidden>Chamar ronda</button>
+<p id="msg" role="status" hidden></p>
+<style>
+#card{position:absolute;right:10px;top:10px;width:min(330px,calc(100% - 20px));background:#1e2024f2;border-radius:10px;padding:12px;font-size:15px}
+#card .top{display:grid;grid-template-columns:76px minmax(0,1fr);gap:2px 12px;align-items:center}#big{width:76px;height:76px;grid-row:1/3;border-radius:8px;background:var(--pit)}
+#card h2{margin:0;font-size:21px;line-height:1.1;align-self:end}#card .top span{color:var(--cu);align-self:start}
+#desc{margin:8px 0}#stats{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;margin:0}#stats div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #3b3e46;padding:1px 0}#stats dt{color:#c4c3bd}#stats dd{margin:0;font-weight:700;white-space:nowrap}#stats em{font-style:normal;color:var(--cu)}
+#evo{display:flex;gap:4px;margin-top:10px}#evo img{flex:1;width:0;aspect-ratio:1;object-fit:contain;border-radius:6px;background:var(--pit)}#evo .next{opacity:.5}#evo .on{outline:2px solid var(--cu)}
+#x{position:absolute;top:4px;right:4px;width:44px;background:none}#x svg{display:block;margin:auto}#card h2{padding-right:34px}#card.buy{pointer-events:none}#card.buy #x{pointer-events:auto}#card.away{opacity:0;pointer-events:none}#nx{margin:8px 0 0}#acts:not(:has(button:not([hidden]))){display:none}#acts{display:flex;gap:6px;margin-top:10px}#acts button{flex:1;padding:4px 6px;line-height:1.1}#up{background:var(--cu)!important;color:#2a1606}[aria-disabled=true]{opacity:.45}
+@media(max-width:860px){#card{font-size:14px;padding:9px;top:6px;right:6px;width:min(330px,calc(100% - 12px))}#card .top{grid-template-columns:50px minmax(0,1fr)}#big{width:50px;height:50px}#card h2{font-size:18px}#desc{margin:5px 0;line-height:1.2}#evo{display:none}#nx{margin-top:5px}#acts{margin-top:6px}#stats{gap:1px 12px}}
+</style>
+<section id="card" aria-label="Ficha do componente" hidden><div class="top"><img id="big" alt=""><h2></h2><span></span></div><p id="desc"></p><dl id="stats"></dl><div id="evo"></div><p id="nx"></p><div id="acts"><button id="up"></button><button id="sell"></button></div><button id="x" aria-label="Fechar"><svg width="16" height="16" stroke="currentColor" stroke-width="2.6"><path d="M2 2l12 12M14 2L2 14"/></svg></button></section>
+<style>
+#menu{position:absolute;inset:0;display:grid;align-items:center;justify-items:center;padding:20px 28px;overflow:auto;background:#1112154d}
+#menu section{background:var(--chip);border-radius:10px;padding:26px clamp(18px,3vw,32px);width:100%;max-width:440px;position:relative}
+#menu section::before,#menu section::after{content:"";position:absolute;top:26px;bottom:26px;width:12px;background:repeating-linear-gradient(#d5d8dc 0 14px,transparent 14px 32px)}#menu section::before{right:100%}#menu section::after{left:100%}
+h1{font-weight:800;font-size:clamp(34px,6vw,52px);line-height:1;margin:0 0 10px;text-wrap:balance}#menu p{margin:0 0 16px;text-wrap:pretty}#menu ul{margin:0 0 16px;padding:0;list-style:none;display:grid;gap:9px}#menu li b{color:var(--cu)}
+#opts{display:grid;gap:8px}#opts button{display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:12px;align-items:center;text-align:left;padding:6px 12px 6px 6px;line-height:1.15;min-height:48px}
+#opts button:not(:has(img)){grid-template-columns:minmax(0,1fr);padding:9px 14px}#opts img{width:52px;height:52px;border-radius:6px;background:var(--pit);grid-row:1/3}#opts b{font-size:20px;align-self:end}#opts b:last-child{grid-row:1/3;align-self:center}#opts span{font-size:14px;font-weight:500;color:#cfd2d8;align-self:start}
+#opts .hot{background:var(--cu);color:#2a1606}#opts .hot span{color:#4d2a0c}#opts .hot:hover{background:#ffc48d}
+@media(min-width:861px){body[data-s=menu] #menu{justify-items:start;padding-left:7vw;background:linear-gradient(90deg,#111215b3,transparent 70%)}}
+@media(max-width:860px){body[data-s=menu] #menu{align-items:end}#opts img{width:42px;height:42px}#opts button{grid-template-columns:42px minmax(0,1fr)}#menu section{padding-block:18px}}
+</style>
+<div id="menu"><section><h1 id="ttl">IC Tower Defense</h1><p id="txt">Protege o teu circuito integrado: solda componentes na placa e trava os sinais.</p><ul id="how" hidden>
+<li><b>Montar.</b> Escolhe um componente em baixo e toca na placa verde. Toca num já soldado para ver os stats, melhorar ou vender.</li>
+<li><b>Carga.</b> É o teu dinheiro. Chega a cada 6 segundos, por cada sinal travado e pelas pilhas.</li>
+<li><b>Enviar sinais.</b> Custa carga, mas aumenta o que recebes por ciclo. No duelo atacam o adversário, na sobrevivência correm na tua própria pista.</li>
+<li><b>Blindados.</b> Condensador e Transformador vencem-nos logo. A maioria dos outros precisa de evoluir.</li>
+<li><b>Câmara.</b> Arrasta para rodar. Roda do rato ou dois dedos para aproximar, botão direito para deslocar.</li>
+<li><b>Teclas.</b> 1 a 8 componentes, Q a T sinais, P pausa, 0 repõe a câmara, Esc menu.</li></ul>
+<div id="opts"></div></section></div>
+</main>
+<style>
+footer{padding:8px max(10px,2vw) 10px;display:grid;grid-template-columns:138px minmax(0,1.35fr) minmax(0,1fr);gap:6px 16px;align-items:center;width:100%;max-width:1240px;margin:0 auto}
+#w{line-height:1.1}#w b{font-size:30px;color:var(--cu);display:block}#w span{font-size:14px;white-space:nowrap}
+.row{display:flex;gap:6px}.row button{flex:1;padding:4px 2px 6px;font-size:14px;letter-spacing:-.01em;line-height:1.1;display:flex;flex-direction:column;align-items:center}
+.row img{width:46px;height:46px;pointer-events:none}.row b{color:var(--cu);font-size:16px}.row small{font-size:13px;color:#cfd2d8}
+.row button[aria-pressed=true]{background:var(--ink);color:var(--pit)}.row button[aria-pressed=true] b{color:#8a4300}
+#tw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#tw button{display:grid;grid-template-columns:38px minmax(0,1fr);text-align:left;align-items:center;padding:2px 4px;column-gap:4px}#tw img{width:38px;height:38px;grid-row:1/3}#tw span{align-self:end;font-size:13px}#tw b{align-self:start}
+@media(max-width:860px){footer{grid-template-columns:minmax(0,1fr)}#w{display:flex;gap:10px;align-items:baseline}#w b{font-size:24px}.row button,#tw button{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;text-align:center;column-gap:3px;padding:3px 1px}.row span,.row small{grid-column:1/3}.row span{order:-1;font-size:13px}.row img,#tw img{width:28px;height:28px;grid-row:auto}#tw span,#tw b{align-self:center}header .hp,#round{order:-1}#view{grid-auto-flow:column;bottom:6px;left:6px}#msg{bottom:58px;max-width:calc(100% - 20px)}}
+</style>
+<footer>
+ <div id="w"><b>320</b><span></span></div>
+ <div class="row" id="tw" aria-label="Componentes"></div>
+ <div class="row" id="sn" aria-label="Enviar sinais"></div>
+</footer>
+<script src="sim.js"></script><script src="gfx.js"></script><script src="parts.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s), cv = $('#c'), E = gfx(cv), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const hex = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => v / 255);
+const C = Object.fromEntries(Object.entries({ white: 0xf4f2ea, black: 0x25272c, dark: 0x4a4d56, grey: 0x8e939c, tin: 0xd3d8dd, silver: 0xb9c2cc, gold: 0xf0b93a, copper: 0xe08a4a, brown: 0x7a4526, beige: 0xe8cf9f, red: 0xe5372f, orange: 0xff8420, yellow: 0xffe14a, lime: 0x7dea5a, teal: 0x1b8f8a, cyan: 0x7ff3ff, sky: 0x3d8ff0, navy: 0x27408f, violet: 0x8d55ea, pink: 0xff4f9a, mat: 0x3d7fae, matl: 0x5593bd, pcb: 0x15754a, pcb2: 0x1f9460, foe: 0xa3282c, foe2: 0xc7423f, track: 0xd9995c }).map(([k, v]) => [k, hex(v)]));
+C.glow = [0xff8420, 0xffe14a, 0x7ff3ff, 0x7ff3ff, 0xff4f9a, 0xff8420, 0xffe14a, 0x7dea5a].map(hex); C.beam = [0xff3b30, 0xff3b30, 0x4aa8ff, 0x4aa8ff, 0xd070ff].map(hex);
+// sinais por energia: 1 eletrão, 2 onda AC, 3 onda quadrada, 4 pico, 5 ruído
+const SIG = [0, 0x2f9bff, 0xe9fff6, 0xa06bff, 0xffee3d, 0xff4fc4].map(hex);
+let G = newGame(2, 2), demo = true, paused = false, speed = 1, sound = true, pick = -1, sel = 0, hover = null, fx = [], cam, off, time = 0, lvl = 2;
+
+const lists = () => [[], [], [], []];
+let O = lists(), T = lists();
+const add = (L, m, x, y, z, sx, sy, sz, c, mat = 0, yaw = 0, pit = 0) => L[m].push(x, y, z, sx, sy, sz, yaw, pit, c[0], c[1], c[2], mat);
+const model = parts(add, C), part = (k, l, x, z, a, f) => model(O, T, k, l, x, 0, z, a, f, calm ? 0 : time);
+
+// ---- sinais (inimigos): P(o) dá [x, z] a uma distância o do centro, ao longo da pista
+function signal(b, P, yaw, eye) {
+  const [x, z] = P(0), r = radOf(b), t = calm ? 0 : time, Y = .62;
+  const glow = (r, c, a) => add(T, 0, x, Y, z, r, r, r, c, 3 + a);
+  if (b.k == 1) { // cabo blindado
+    add(O, 1, x, Y, z, .36, .42, .36, C.silver, .4, yaw, Math.PI / 2); for (const i of [-.3, 0, .3]) { const [u, w] = P(i); add(O, 1, u, Y, w, .39, .035, .39, C.dark, .3, yaw, Math.PI / 2); }
+    add(O, 1, x, Y, z, .24, .5, .24, C.white, .3, yaw, Math.PI / 2); add(O, 1, x, Y, z, .1, .68, .1, C.copper, .4, yaw, Math.PI / 2);
+  } else if (b.k == 2) { // sobretensão
+    const w = 1 + Math.sin(t * 9) * .05; add(O, 0, x, 1.25, z, .55 * w, .55 * w, .55 * w, C.yellow, 2); add(T, 0, x, 1.25, z, 1.08, 1.08, 1.08, C.red, 1);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4 + t * 2, e = Math.sin(i * 1.7 + t * 3) * 1.1, k = Math.cos(e); add(O, 3, x + Math.sin(a) * k * .82, 1.25 + Math.sin(e) * .82, z + Math.cos(a) * k * .82, .035, .035, .34, i % 2 ? C.white : C.yellow, 2, a, -e); }
+    for (let i = 0; i < 2; i++) add(O, 1, x, 1.25, z, 1.25, .025, 1.25, C.orange, 2, t * 3 + i * 1.6, .6);
+  } else {
+    const h = Math.min(5, b.h), c = SIG[h];
+    if (h == 1) { // eletrão com o sinal menos virado para a câmara
+      add(O, 0, x, Y, z, .3, .3, .3, c, .4); const d = [eye[0] - x, eye[1] - Y, eye[2] - z], l = Math.hypot(...d) / .28; add(O, 3, x + d[0] / l, Y + d[1] / l, z + d[2] / l, .15, .04, .04, C.white, 2, Math.atan2(d[0], d[2]));
+      const a = t * 6 + b.id; add(O, 0, x + Math.sin(a) * .46, Y + Math.sin(a) * .15, z + Math.cos(a) * .46, .06, .06, .06, C.white, 2);
+    }
+    if (h == 2) for (let i = -5; i <= 5; i++) { const o = i * .115, [u, w] = P(o); add(O, 0, u, Y + Math.sin(o * 6.5 + t * 9 + b.id) * .3, w, .095, .095, .095, c, 2); }
+    if (h == 3) for (const [o, v, l, H] of [[-.42, .3, .15, 0], [0, -.3, .27, 0], [.42, .3, .15, 0], [-.27, 0, 0, .3], [.27, 0, 0, .3]]) { const [u, w] = P(o); add(O, 3, u, Y + v, w, .06, .06 + H, .06 + l, c, 2, yaw); }
+    if (h == 4) { for (const o of [-.4, .4]) { const [u, w] = P(o); add(O, 3, u, .4, w, .05, .05, .2, c, 2, yaw); } add(O, 2, x, .36, z, .2, 1.05 + Math.sin(t * 20 + b.id) * .1, .2, c, 2); const [u, w] = P(-.22); add(O, 2, u, .42, w, .1, .3, .1, C.orange, 2, 0, Math.PI); }
+    if (h == 5) for (let i = -4; i <= 4; i++) { const [u, w] = P(i * .13); add(O, 3, u, Y, w, .045, .1 + Math.abs(Math.sin(i * 7.3 + Math.floor(t * 14) * 2.1 + b.id)) * .42, .045, i % 2 ? c : C.white, 2, yaw); }
+    glow(.5, c, .17);
+  }
+  if (b.s > 0) add(T, 0, x, b.k == 2 ? 1.25 : Y, z, r * 1.5, r * 1.5, r * 1.5, C.cyan, 3.3);
+}
+// ---- placas (fixas)
+let still;
+function mat() { add(still, 3, 0, -2, 0, 90, .3, 90, C.mat); for (let i = -9; i <= 9; i++) { add(still, 3, i * 6, -1.7, 0, .03, .01, 54, C.matl); add(still, 3, 0, -1.7, i * 6, 54, .01, .03, C.matl); } }
+function board(s) {
+  const [ox, oz] = off[s], m = s ? -1 : 1, L = still, pcb = s ? C.foe : C.pcb, tr = s ? C.foe2 : C.pcb2;
+  const bx = (x, y, z, w, h, d, c, mt = 0, yaw = 0) => add(L, 3, ox + m * x, y, oz + z, w, h, d, c, mt, yaw * m), cy = (x, y, z, r, h, c, mt = 0) => add(L, 1, ox + m * x, y, oz + z, r, h, r, c, mt);
+  bx(0, -.13, 0, 7.3, .13, 7.3, pcb, 0); bx(0, -.13, 0, 7.31, .04, 7.31, C.beige);
+  for (const a of [-6.85, 6.85]) for (const b of [-6.85, 6.85]) { cy(a, -.9, b, .22, .82, C.gold, .4); cy(a, .02, b, .34, .02, C.gold, .4); cy(a, .1, b, .24, .08, C.tin, .4); bx(a, .185, b, .18, .01, .035, C.black); }
+  // pistas finas e furos metalizados
+  for (const [x, z, w, d] of [[-1, -6.5, 5, .04], [1.2, -6.2, 4.4, .04], [6.1, -1, .04, 4.6], [6.4, .5, .04, 5], [-5.9, -.5, .04, 3], [-6.3, 0, .04, 3.6], [0, -3.3, 3, .04], [-.6, .15, 2.8, .04], [.6, 3.55, 3.4, .04], [1, 6.5, 5, .04], [2, 6.8, 3.6, .04]]) { bx(x, .004, z, w, .006, d, tr); for (const e of [-1, 1]) { cy(x + (w > d ? e * w : 0), .01, z + (w > d ? 0 : e * d), .12, .012, C.gold, .4); cy(x + (w > d ? e * w : 0), .016, z + (w > d ? 0 : e * d), .055, .012, C.black); } }
+  // pequenos SMD decorativos
+  for (const [x, z, r, c] of [[6.75, -3.6, 0, C.black], [6.75, -2.9, 0, C.brown], [6.75, 2.4, 0, C.black], [-6.75, -2.6, 0, C.beige], [-6.75, -1.9, 0, C.black], [-6.75, 1.4, 0, C.brown], [-3, -6.85, 1, C.black], [-2, -6.85, 1, C.beige], [3.4, -6.85, 1, C.black], [4.4, 6.9, 1, C.brown]]) { bx(x, .09, z, r ? .28 : .15, .09, r ? .15 : .28, c, .3); for (const e of [-1, 1]) bx(x + (r ? e * .28 : 0), .09, z + (r ? 0 : e * .28), r ? .07 : .16, .095, r ? .16 : .07, C.tin, .4); }
+  // a pista larga por onde correm os sinais
+  for (let i = 0; i < PATH.length; i += 3) { const [x, z] = PATH[i]; cy(x, .012 + i % 2 * .004, z, .78, .012, tr); cy(x, .03 + i % 2 * .004, z, .68, .012, C.track); }
+  for (let i = 25; i < PATH.length - 20; i += 38) { const [x, z] = PATH[i], [u, w] = PATH[i + 3], a = Math.atan2(u - x, w - z); for (const e of [-1, 1]) add(L, 3, ox + m * (x + Math.sin(a + e * .8) * -.13), .052, oz + z - Math.cos(a + e * .8) * .13, .035, .006, .2, C.white, 0, m * (a + e * .8)); }
+  // entrada: conector BNC
+  const e = PATH[0], c = (x, r, h, k, mt) => add(L, 1, ox + m * x, .7, oz + e[1], r, h, r, k, mt, Math.PI / 2, Math.PI / 2);
+  bx(-7, .4, e[1], .3, .4, .75, C.dark, .3); c(-6.9, .66, .3, C.silver, .4); c(-6.75, .72, .07, C.gold, .4); c(-6.6, .55, .06, C.white); c(-6.55, .2, .1, C.gold, .4);
+}
+function chip(s, S) { // o circuito integrado a proteger
+  const [ox, oz] = off[s], m = s ? -1 : 1, x = ox - m * 6.15, z = oz + 5.2, c = s ? C.red : C.lime;
+  add(O, 3, x, .48, z, .68, .22, 1.3, C.black, .3); add(O, 1, x, .71, z - 1.1, .16, .012, .16, C.dark); add(O, 3, x + .45, .71, z - 1.05, .06, .01, .06, C.white);
+  for (let i = 0; i < 7; i++) for (const e of [-1, 1]) { add(O, 3, x + e * .74, .42, z - 1.08 + i * .36, .1, .04, .07, C.tin, .4); add(O, 3, x + e * .83, .22, z - 1.08 + i * .36, .03, .22, .07, C.tin, .4); }
+  for (let i = 0; i < 10; i++) add(O, 3, x, .71, z - .78 + i * .2, .4, .015, .06, S.hp > i * 10 ? c : C.dark, S.hp > i * 10 ? 2 : 0);
+}
+
+// ---- câmara: rodar, inclinar, aproximar e deslocar
+const HOME = { yaw: 0, pit: .9, z: 1, x: 0, k: 0 }; let view = { ...HOME }, now_ = { ...HOME }, D0 = 40, k0 = 0;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mk = (D, x, z, yaw, pit) => E.camera([x + Math.sin(yaw) * Math.cos(pit) * D, Math.sin(pit) * D, z + Math.cos(yaw) * Math.cos(pit) * D], [x, 0, z], .6, cv.clientWidth / cv.clientHeight);
+function layout() {
+  const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 2); if (!w || !h) return;
+  cv.width = w * d; cv.height = h * d;
+  const tall = w / h < 1.15; off = alone(G) ? [[0, 0], [0, 0]] : tall ? [[0, 8.2], [0, -8.2]] : [[-8.2, 0], [8.2, 0]];
+  const pts = (alone(G) ? [off[0]] : off).flatMap(([x, z]) => [[-7.4, -7.4], [7.4, -7.4], [-7.4, 7.4], [7.4, 7.4]].flatMap(([a, b]) => [[x + a, -.3, z + b], [x + a, b > 0 ? 0 : 1.6, z + b]]));
+  let lo = 10, hi = 150;
+  for (let i = 0; i < 18; i++) {
+    const D = (lo + hi) / 2; let a = -8, b = 8, P;
+    for (let j = 0; j < 10; j++) { const t = (a + b) / 2; P = pts.map(p => E.project(mk(D, 0, t, 0, HOME.pit), p)); const ys = P.map(p => p[1]); if (Math.max(...ys) + Math.min(...ys) > 0) b = t; else a = t; }
+    if (P.every(p => Math.abs(p[0]) < .97 && Math.abs(p[1]) < .95)) { hi = D; k0 = a; } else lo = D;
+  }
+  D0 = hi; still = lists(); mat(); board(0); if (!alone(G)) board(1); moveCam(1);
+}
+function moveCam(e) {
+  view.pit = clamp(view.pit, .22, 1.5); view.z = clamp(view.z, .6, 6); view.x = clamp(view.x, -17, 17); view.k = clamp(view.k, -17, 17);
+  for (const i in view) now_[i] += (view[i] - now_[i]) * e;
+  cam = mk(D0 / now_.z, now_.x, k0 + now_.k, now_.yaw, now_.pit);
+}
+const ndc = (x, y) => { const r = cv.getBoundingClientRect(); return [(x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2]; };
+function zoomAt(f, x, y) { // mantém debaixo do dedo o ponto para onde se aproxima
+  const z = clamp(view.z * f, .6, 6), q = 1 - view.z / z; view.z = z;
+  if (x !== undefined) { const [u, w] = E.ground(cam, ...ndc(x, y), 0); if (Math.hypot(u, w) < 40) { view.x += (u - view.x) * q; view.k += (w - k0 - view.k) * q; } }
+}
+function pan(dx, dy) { const u = D0 / view.z * .62 / cv.clientHeight, s = Math.sin(view.yaw), c = Math.cos(view.yaw), v = dy / Math.max(.4, Math.sin(view.pit)); view.x -= (dx * c + v * s) * u; view.k -= (v * c - dx * s) * u; }
+
+// ---- efeitos e som
+let ac; const last = {};
+function beep(t, f0, f1, d, v, type = 'sine') {
+  if (!sound || !ac || demo || (last[t] || 0) > ac.currentTime - .05) return; last[t] = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime; o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + d);
+  g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.001, n + d); o.connect(g).connect(ac.destination); o.start(); o.stop(n + d);
+}
+const wx = (s, x) => off[s][0] + (s ? -x : x), wz = (s, z) => off[s][1] + z;
+function events() {
+  for (const [k, s, x, z, a, b, c] of EV) {
+    if (k == 'pop') { const c = SIG[Math.max(1, Math.min(5, a))], X = wx(s, x), Z = wz(s, z); for (let i = 0; i < (b == 2 ? 26 : 5) && fx.length < 420; i++) { const r = Math.random() * 6.28, v = 1.5 + Math.random() * 2.5; fx.push({ k: 0, x: X, y: .7, z: Z, vx: Math.sin(r) * v, vy: 2 + Math.random() * 2, vz: Math.cos(r) * v, t: 0, L: .45, c }); } if (!s) beep('p', 500 + a * 90, 1100, .07, .05); }
+    if (k == 'boom') { fx.push({ k: 1, x: wx(s, x), z: wz(s, z), r: a, t: 0, L: .3, c: C.gold }); if (!s) beep('b', 160, 45, .25, .16, 'triangle'); }
+    if (k == 'beam') { fx.push({ k: 3, s, x: wx(s, x), z: wz(s, z), u: wx(s, a), v: wz(s, b), t: 0, L: .16 + c * .03, w: .03 + c * .012, c: C.beam[c] }); if (!s) beep('n', 1400, 300, .12, .06, 'triangle'); }
+    if (k == 'zap') { fx.push({ k: 4, x: wx(s, x), z: wz(s, z), u: wx(s, a), v: wz(s, b), t: 0, L: .2, w: .035 + c * .01, c: c > 2 ? C.white : C.yellow }); if (!s) beep('z', 900, 120, .1, .05, 'sawtooth'); }
+    if (k == 'drip') { fx.push({ k: 2, x: wx(s, x), z: wz(s, z), r: 1, t: 0, L: .7, c: C.lime }); if (!s) beep('d', 700, 1300, .12, .05); }
+    if (k == 'frost') fx.push({ k: 2, x: wx(s, x), z: wz(s, z), r: a, t: 0, L: .5, c: C.cyan });
+    if (k == 'plant') { fx.push({ k: 2, x: wx(s, x), z: wz(s, z), r: 1.1, t: 0, L: .4, c: C.white }); if (!s) beep('l', 220, 440, .14, .1, 'triangle'); }
+    if (k == 'leak') { fx.push({ k: 2, x: wx(s, x), z: wz(s, z), r: 2.2, t: 0, L: .5, c: C.pink }); if (!s) beep('k', 300, 90, .3, .14, 'sawtooth'); }
+    if (k == 'clink' && !s) beep('c', 1900, 1700, .05, .025, 'square');
+    if (k == 'round' && !demo) { say({ 4: 'Já podes enviar picos', 7: 'Já podes enviar sinais blindados', 8: 'Vêm aí sinais blindados! Condensador e Transformador vencem-nos logo, os outros só depois de evoluir', 10: 'Sobretensões na linha', 15: 'Morte súbita: as sobretensões crescem cada vez mais' }[G.r]); beep('r', 330, 660, .2, .08); }
+  }
+  EV = [];
+}
+let mt; function say(m) { if (!m) return; $('#msg').textContent = m; $('#msg').hidden = false; clearTimeout(mt); mt = setTimeout(() => $('#msg').hidden = true, 3600); }
+
+// ---- desenho
+const seg = (x, z, u, v, w, c) => add(O, 3, (x + u) / 2, .85, (z + v) / 2, w, w, Math.hypot(u - x, v - z) / 2, c, 2, Math.atan2(u - x, v - z));
+function bolt(f, q) {
+  const w = f.w * (1 - q * .7); if (f.k == 3) return seg(f.x, f.z, f.u, f.v, w, f.c);
+  let a = f.x, b = f.z; for (let i = 1; i < 5; i++) { const t = i / 4, j = i < 4 ? .22 : 0, u = f.x + (f.u - f.x) * t + (Math.random() - .5) * j * 2, v = f.z + (f.v - f.z) * t + (Math.random() - .5) * j * 2; seg(a, b, u, v, w, f.c); a = u; b = v; }
+}
+function render(dt) {
+  if (demo) { const wide = cv.clientWidth > 860; view.yaw = calm ? .3 : time * .09; view.pit = .62; view.z = wide ? .92 : 1.05; const o = wide ? -8 : 0, q = wide ? 0 : 9; view.x = Math.cos(view.yaw) * o + Math.sin(view.yaw) * q; view.k = -k0 - Math.sin(view.yaw) * o + Math.cos(view.yaw) * q; } moveCam(calm ? 1 : 1 - Math.exp(-dt * 12));
+  O = still.map(a => a.slice()); T = lists();
+  G.sides.forEach((S, s) => {
+    if (s && alone(G)) return;
+    const X = x => wx(s, x), Z = z => wz(s, z), m = s ? -1 : 1;
+    for (const t of S.tw) part(t.k, t.l, X(t.x), Z(t.z), t.a * m, t.f);
+    for (const b of S.b) { const [u, w] = at(b.d + .3), [i, j] = at(b.d - .3); signal(b, o => { const q = clamp(b.d + o, 0, LEN) * 10, n = Math.min(PATH.length - 2, q | 0), r = q - n, A = PATH[n], B = PATH[n + 1]; return [X(A[0] + (B[0] - A[0]) * r), Z(A[1] + (B[1] - A[1]) * r)]; }, Math.atan2((u - i) * m, w - j), cam.eye); }
+    for (const p of S.p) {
+      const q = p.t / p.L, x = X(p.x), z = Z(p.z), a = Math.atan2(p.vx * m, p.vz);
+      if (p.k == 2) { const y = .9 + Math.sin(Math.PI * Math.min(1, q)) * 1.6; add(O, 0, x, y, z, .17, .17, .17, C.white, 2); add(T, 0, x, y, z, .3, .3, .3, C.cyan, 3.45); }
+      else if (p.k == 5) { const r = .12 + q * (.26 + p.l * .05); add(T, 0, x, .75 + q * .2, z, r, r, r, q < .35 ? C.yellow : C.orange, 3.85 - q * .5); }
+      else if (p.k == 1) add(O, 3, x, .8, z, .045, .045, .3, [C.red, C.lime, [C.red, C.lime, C.sky][p.vx * 7 & 1 ? 0 : p.vz > 0 ? 1 : 2], C.cyan, C.yellow][p.l || 0], 2, a);
+      else add(O, 0, x, .78, z, .1 + (p.l || 0) * .012, .1, .24, p.l > 2 ? C.yellow : C.orange, 2, a);
+    }
+    chip(s, S);
+  });
+  const ring = (x, z, r, c, a) => add(T, 1, x, .09, z, r, .012, r, c, 3 + a);
+  const t = cur(); if (t && t.k != 7) ring(wx(0, t.x), wz(0, t.z), TOWERS[t.k].range[t.l], C.white, .24);
+  if (pick >= 0 && hover) { const ok = canPlace(G.sides[0], ...hover), x = wx(0, hover[0]), z = wz(0, hover[1]); ring(x, z, TOWERS[pick].range[0] || .8, ok ? C.white : C.red, ok ? .3 : .5); part(pick, 0, x, z, 0, 0); }
+  fx = fx.filter(f => (f.t += dt) < f.L);
+  for (const f of fx) { const q = f.t / f.L; if (!f.k) { f.x += f.vx * dt; f.y += (f.vy -= 9 * dt) * dt; f.z += f.vz * dt; const r = .1 * (1 - q); add(O, 0, f.x, f.y, f.z, r, r, r, f.c, 2); } else if (f.k > 2) bolt(f, q); else if (f.k == 1) { const r = f.r * (.3 + q * .7); add(T, 0, f.x, .5, f.z, r, r * .8, r, q < .4 ? C.white : C.cyan, 3 + .7 * (1 - q)); } else ring(f.x, f.z, f.r * Math.sqrt(q), f.c, .5 * (1 - q)); }
+  E.draw(cam, cv.width, cv.height, O, T, [0, 0], alone(G) ? 11.5 : 19);
+}
+// ---- ícones feitos com o próprio motor
+let eye0; function icon(fn, h, d) { cv.width = cv.height = 144; O = lists(); T = lists(); eye0 = [d * .5, h + d * .38, d * .85]; fn(); E.draw(E.camera(eye0, [0, h, 0], .5, 1), 144, 144, O, T, [0, 0], 4); return cv.toDataURL(); }
+
+// ---- interface
+const btn = (i, img, name, cost, extra, tip) => `<button data-i="${i}" title="${tip}"><img alt="" src="${img}"><span>${name}</span><b>${cost}</b>${extra}</button>`;
+const set = (e, v) => { if (e.textContent !== v) e.textContent = v; }, dis = (e, v) => e.setAttribute('aria-disabled', v);
+const cur = () => G.sides[0].tw.find(t => t.id == sel);
+let stage = '', ICON;
+function card(t) { // ficha: de um componente já soldado (t) ou do que se vai comprar (pick)
+  const k = t ? t.k : pick, l = t ? t.l : 0; $('#card').hidden = k < 0; $('#card').classList.toggle('buy', !t); if (k < 0) { stage = ''; return; }
+  const D = TOWERS[k], nx = D.lv[l + 1], c = t && D.cost[l + 1], key = `${k}.${l}.${!!t}`;
+  if (stage !== key) {
+    stage = key; $('#big').src = ICON[k][l]; set($('#card h2'), D.lv[l][0]); set($('#desc'), D.info);
+    const N = t && nx ? stats(k, l + 1) : [];
+    $('#stats').innerHTML = stats(k, l).map(([a, v], i) => `<div><dt>${a}</dt><dd>${v}${N[i] && N[i][1] !== v ? ` <em>→ ${N[i][1]}</em>` : ''}</dd></div>`).join('') + (t && k != 7 ? '<div><dt>Dano feito</dt><dd id="dn"></dd></div>' : '');
+    $('#evo').innerHTML = D.lv.map((v, i) => `<img alt="Nível ${i + 1}: ${v[0]}" title="${v[0]}" class="${i == l ? 'on' : i > l ? 'next' : ''}" src="${ICON[k][i]}">`).join('');
+    set($('#nx'), t ? nx ? `A seguir: ${nx[0]}, ${nx[1]}.` : 'Está no nível máximo.' : 'Toca na tua placa verde para soldar.');
+  }
+  set($('#card .top span'), t ? `${D.name}, nível ${l + 1} de 5` : `${D.name}, custa ${D.cost[0]}`);
+  $('#up').hidden = !c; $('#sell').hidden = !t; if (c) { set($('#up'), `Melhorar ${c}`); dis($('#up'), G.sides[0].w < c); }
+  if (t) { set($('#sell'), `Vender ${sellValue(t)}`); if ($('#dn')) set($('#dn'), String(Math.round(t.dn || 0))); }
+}
+function hud() {
+  const [A, B] = G.sides;
+  for (const [id, S] of [['#me', A], ['#foe', B]]) { const e = $(id); set(e.querySelector('b'), String(Math.ceil(S.hp))); e.style.setProperty('--v', Math.max(0, S.hp) + '%'); }
+  const lab = G.mode == 'lab', solo = alone(G);
+  set($('#round b'), 'Ronda ' + G.r); set($('#round span span'), lab ? 'chama quando quiseres' : `próxima em ${Math.ceil(G.nr)} s`);
+  set($('#w b'), lab ? 'Livre' : String(Math.floor(A.w))); set($('#w span'), lab ? 'carga ilimitada' : `carga, +${income(A)} cada 6 s`);
+  $('#foe').hidden = solo; $('#rec').hidden = !solo; $('#next').hidden = !solo;
+  if (solo) { set($('#rec span'), lab ? 'Laboratório' : 'Recorde'); set($('#rec b'), lab ? '' : best(G.lv) ? 'ronda ' + best(G.lv) : 'nenhum'); }
+  document.querySelectorAll('#tw button').forEach((b, i) => { dis(b, A.w < TOWERS[i].cost[0]); b.setAttribute('aria-pressed', pick == i); });
+  document.querySelectorAll('#sn button').forEach((b, i) => { const lock = !lab && G.r < SENDS[i].from; dis(b, lock || A.w < SENDS[i].cost); set(b.querySelector('b'), lab ? 'grátis' : String(SENDS[i].cost)); set(b.querySelector('small'), lab ? 'lançar' : lock ? 'ronda ' + SENDS[i].from : '+' + SENDS[i].inc); });
+  cv.classList.toggle('put', pick >= 0); card(cur());
+}
+const live = () => !demo && G.over === null;
+const open = () => live() && $('#menu').hidden;
+function choose(i) { if (!open()) return; sel = 0; pick = pick == i ? -1 : i; hover = null; away(); hud(); }
+function fire(i) { if (!open() || paused) return; if (!send(G, 0, i)) say(G.mode != 'lab' && G.r < SENDS[i].from ? `Disponível na ronda ${SENDS[i].from}` : G.sides[0].w < SENDS[i].cost ? 'Falta carga' : 'A pista já está cheia de sinais'); else beep('s', 300, 800, .12, .08); hud(); }
+$('#tw').onclick = e => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i); };
+$('#sn').onclick = e => { const b = e.target.closest('button'); if (b) fire(+b.dataset.i); };
+$('#up').onclick = () => { if (live() && cur() && !upgrade(G, 0, cur())) say('Falta carga'); hud(); };
+$('#sell').onclick = () => { if (live() && cur()) sell(G, 0, cur()); sel = 0; hud(); }; $('#x').onclick = () => { sel = 0; pick = -1; hud(); };
+
+// ---- gestos: arrastar roda, dois dedos ou roda do rato aproximam, botão direito desloca
+const spot = e => { const [x, z] = E.ground(cam, ...ndc(e.clientX, e.clientY)); return [x - off[0][0], z - off[0][1]]; };
+const near = p => Math.abs(p[0]) < 7.4 && Math.abs(p[1]) < 7.4;
+const pt = new Map(); let moved = 0, multi = false;
+const away = () => $('#card').classList.toggle('away', pick >= 0 && !!hover && innerWidth < 861);
+const aim = e => { if (pick >= 0) { const p = spot(e); hover = near(p) ? p : null; } away(); };
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); if (!pt.size) { moved = 0; multi = false; } pt.set(e.pointerId, [e.clientX, e.clientY]); if (pt.size > 1) { multi = true; hover = null; } else aim(e); };
+cv.onpointermove = e => {
+  const p = pt.get(e.pointerId); if (!p) return aim(e);
+  const dx = e.clientX - p[0], dy = e.clientY - p[1], A = [...pt.values()], old = A.map(q => [...q]); p[0] = e.clientX; p[1] = e.clientY; moved += Math.hypot(dx, dy);
+  if (demo) return;
+  if (pt.size == 2) {
+    const g = q => [Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) || 1, (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2, Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0])], a = g(old), b = g(A);
+    zoomAt(b[0] / a[0], b[1], b[2]); pan(b[1] - a[1], b[2] - a[2]); view.yaw -= Math.atan2(Math.sin(b[3] - a[3]), Math.cos(b[3] - a[3]));
+  } else if (pt.size == 1 && !multi) {
+    if (pick >= 0 && e.pointerType != 'mouse') return aim(e); // no toque, arrastar escolhe o sítio
+    if (moved < 7) return; cv.classList.add('drag');
+    if (e.buttons & 6 || e.shiftKey) pan(dx, dy); else { view.yaw -= dx * .007; view.pit += dy * .006; }
+  }
+};
+cv.onpointerleave = () => { if (!pt.size) hover = null; };
+cv.onpointercancel = e => { pt.delete(e.pointerId); cv.classList.remove('drag'); };
+cv.onpointerup = e => {
+  pt.delete(e.pointerId); cv.classList.remove('drag'); const touchPut = pick >= 0 && e.pointerType != 'mouse';
+  if (!live() || multi || e.button || moved > 7 && !touchPut) return;
+  const p = spot(e);
+  if (pick >= 0) {
+    if (!near(p)) { pick = -1; hud(); return; }
+    if (place(G, 0, pick, ...p)) { if (!e.shiftKey) pick = -1; hover = null; } else say(G.sides[0].w < TOWERS[pick].cost[0] ? 'Falta carga' : 'Aqui não cabe, tenta numa zona livre da placa');
+  } else { // o componente mais perto do toque, medido no ecrã
+    const [x, y] = ndc(e.clientX, e.clientY), w = cv.clientWidth / 2, h = cv.clientHeight / 2;
+    const t = G.sides[0].tw.map(t => { const q = [wx(0, t.x), .7, wz(0, t.z)], a = E.project(cam, q), b = E.project(cam, [q[0], 1.7, q[2]]); return [Math.hypot((a[0] - x) * w, (a[1] - y) * h), Math.max(22, Math.hypot((a[0] - b[0]) * w, (a[1] - b[1]) * h), 12 * h / D0 * view.z / 5), t]; }).filter(t => t[0] < t[1]).sort((a, b) => a[0] - b[0])[0];
+    sel = t ? t[2].id : 0;
+  }
+  away(); hud();
+};
+cv.oncontextmenu = e => e.preventDefault();
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!demo) zoomAt(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) * .0022), e.clientX, e.clientY); }, { passive: false });
+const reset = () => { view = { ...HOME }; now_.yaw = Math.atan2(Math.sin(now_.yaw), Math.cos(now_.yaw)); };
+$('#zin').onclick = () => zoomAt(1.35); $('#zout').onclick = () => zoomAt(1 / 1.35); $('#zre').onclick = reset;
+
+const pauseTo = v => { paused = v; $('#pause').setAttribute('aria-pressed', v); if (live()) { if (v) { clearTimeout(mt); $('#msg').textContent = 'Em pausa'; $('#msg').hidden = false; } else $('#msg').hidden = true; } };
+$('#pause').onclick = () => open() && pauseTo(!paused);
+$('#speed').onclick = e => { speed = speed % 3 + 1; e.currentTarget.textContent = speed + '×'; };
+$('#snd').onclick = e => { sound = !sound; e.currentTarget.setAttribute('aria-pressed', sound); $('#wav').style.display = sound ? '' : 'none'; };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(), a = '12345678'.indexOf(k), b = 'qwert'.indexOf(k), A = { arrowleft: [.12, 0], arrowright: [-.12, 0], arrowup: [0, .08], arrowdown: [0, -.08] }[k];
+  if (A && !demo) { view.yaw += A[0]; view.pit += A[1]; e.preventDefault(); } else if (k == '+' || k == '=') zoomAt(1.15); else if (k == '-') zoomAt(1 / 1.15);
+  else if (e.repeat) return; else if (k == '0') reset(); else if (a >= 0) choose(a); else if (b >= 0) fire(b); else if (k == 'escape') { if (!live()) return; if (!$('#menu').hidden) resume(); else if (pick < 0 && !sel) openMenu(); else { pick = -1; sel = 0; hud(); } } else if (k == 'p' && open()) pauseTo(!paused);
+});
+// ---- menus
+const LV = ['', 'Fácil', 'Normal', 'Difícil'];
+let rec = { solo: {}, wins: {} }; try { const d = JSON.parse(localStorage.getItem('ic-td')); if (d) rec = { solo: d.solo || {}, wins: d.wins || {} }; } catch {}
+const store = () => { try { localStorage.setItem('ic-td', JSON.stringify(rec)); } catch {} }, best = l => rec.solo[l] | 0;
+let acts = [];
+function show(title, text, opts, how = false) { // opts: [nome, descrição, imagem, ação, destaque]
+  $('#ttl').textContent = title; $('#txt').textContent = text; $('#txt').hidden = !text; $('#how').hidden = !how; acts = opts.map(o => o[3]);
+  $('#opts').innerHTML = opts.map((o, i) => `<button data-i="${i}" class="${o[4] ? 'hot' : ''}">${o[2] ? `<img alt="" src="${o[2]}">` : ''}<b>${o[0]}</b>${o[1] ? `<span>${o[1]}</span>` : ''}</button>`).join(''); $('#menu').hidden = false; $('#menu').scrollTop = 0;
+}
+$('#opts').onclick = e => { const b = e.target.closest('button'); if (b) acts[b.dataset.i](); };
+const home = () => show('IC Tower Defense', 'Protege o teu circuito integrado: solda componentes na placa e trava os sinais.', [
+  ['Duelo', 'Contra o computador, placa contra placa', ICON[6][4], () => levels('duel'), 1],
+  ['Sobrevivência', 'Sozinho, com rondas sem fim e recordes', ICON[2][4], () => levels('solo')],
+  ['Laboratório', 'Sozinho e livre: carga ilimitada, não perdes', ICON[1][3], () => start('lab', 2)],
+  ['Como se joga', '', ICON[7][2], () => show('Como se joga', '', [['Voltar', '', '', home]], true)]]);
+const levels = mode => show(mode == 'duel' ? 'Duelo' : 'Sobrevivência', mode == 'duel' ? 'Ganha quem mantiver o seu IC a funcionar até ao fim.' : 'Quantas rondas aguenta o teu IC? Os sinais ficam cada vez mais fortes.', [
+  ...[1, 2, 3].map(l => [LV[l], mode == 'duel' ? rec.wins[l] ? `${rec.wins[l]} ${rec.wins[l] == 1 ? 'vitória' : 'vitórias'}` : 'Ainda sem vitórias' : best(l) ? `Recorde: ronda ${best(l)}` : 'Ainda sem recorde', '', () => start(mode, l), l == 2]), ['Voltar', '', '', home]]);
+function start(mode, l) {
+  try { ac ||= new AudioContext(); ac.resume(); } catch {}
+  lvl = l; G = newGame(0, mode == 'duel' ? l : 0, mode, l); G.nr = mode == 'solo' ? 12 : 8; EV = []; fx = []; demo = false; pick = -1; sel = 0; document.body.dataset.s = 'play';
+  $('#menu').hidden = true; layout(); reset(); moveCam(1); pauseTo(false); hud();
+  say({ duel: 'Escolhe um componente em baixo. Arrasta para rodar a vista.', solo: 'Monta a tua defesa. Chamar a ronda mais cedo dá carga extra.', lab: 'Monta o que quiseres e lança sinais para testar.' }[mode]);
+}
+function toHome() { demo = true; paused = false; EV = []; fx = []; pick = -1; sel = 0; $('#msg').hidden = true; $('#card').hidden = true; G = demoGame(); document.body.dataset.s = 'menu'; layout(); home(); }
+const demoGame = () => { const g = newGame(2, 2); while (g.t < 118) step(g, 1 / 30); EV = []; return g; };
+let was = false; const resume = () => { $('#menu').hidden = true; pauseTo(was); };
+function openMenu() { if (!open()) return; was = paused; pick = -1; sel = 0; pauseTo(true); hud(); $('#msg').hidden = true; show('Em pausa', '', [['Continuar', '', '', resume, 1], ['Recomeçar', '', '', () => start(G.mode || 'duel', G.lv || lvl)], ['Menu inicial', 'Esta partida termina aqui', '', toHome]]); }
+$('#home').onclick = openMenu;
+$('#next').onclick = () => { if (!open() || paused) return; if (!callWave(G)) say('A pista já está cheia de sinais'); hud(); };
+function finish() {
+  const won = G.over === 0, m = G.mode || 'duel', l = G.lv || lvl; pick = -1; sel = 0; let a, b;
+  if (m == 'solo') { const old = best(l), top = G.r > old; if (top) { rec.solo[l] = G.r; store(); } a = top ? 'Novo recorde!' : 'O teu IC queimou'; b = `Aguentaste até à ronda ${G.r}` + (top ? old ? `, antes tinhas ${old}.` : '.' : `. O recorde é a ronda ${old}.`); }
+  else { if (won) { rec.wins[l] = (rec.wins[l] | 0) + 1; store(); } a = won ? 'Ganhaste!' : 'O teu IC queimou'; b = (won ? 'O IC adversário queimou' : 'O adversário aguentou-se melhor') + ` na ronda ${G.r}.`; }
+  show(a, b, [['Jogar outra vez', LV[l], '', () => start(m, l), 1], ['Menu inicial', '', '', toHome]]); beep('e', won ? 440 : 300, won ? 1200 : 70, .7, .15, 'triangle'); hud();
+}
+// ---- arranque
+if (!E) { $('#ttl').textContent = 'Falta o WebGL 2'; $('#txt').textContent = 'Este browser não consegue mostrar 3D. Experimenta outro, com aceleração gráfica ligada.'; document.body.dataset.s = 'menu'; }
+else {
+  time = .4; ICON = TOWERS.map((t, k) => t.lv.map((_, l) => icon(() => part(k, l, 0, 0, .35, 0), .78 + l * .06, 4.3 + l * .5)));
+  $('#tw').innerHTML = TOWERS.map((t, i) => btn(i, ICON[i][0], t.name.replace('Transformador', 'Trafo'), t.cost[0], '', `${t.info} (tecla ${i + 1})`)).join('');
+  $('#sn').innerHTML = SENDS.map((s, i) => btn(i, icon(() => signal({ k: s.k, h: s.h, id: 0, s: 0 }, o => [o, 0], Math.PI / 2, eye0), s.k == 2 ? 1.25 : .66, s.k == 2 ? 6 : 3.1), s.name.replace('Sobretensão', 'Surto'), s.cost, '<small></small>', `Lança ${s.n}, +${s.inc} de carga por ciclo (tecla ${'QWERT'[i]})`)).join('');
+  const boot = d => {
+    if (d && d.G) { G = d.G; demo = false; document.body.dataset.s = 'play'; $('#menu').hidden = true; } else { G = demoGame(); home(); }
+    layout(); if (!demo) pauseTo(true); const ro = new ResizeObserver(layout); ro.observe(cv);
+    let prev = 0, acc = 0, n = 0, ended = false;
+    const frame = now => {
+      requestAnimationFrame(frame); const dt = Math.min(.05, (now - prev) / 1000 || 0); prev = now;
+      if (!paused) { time += dt; acc += dt * (demo ? 1 : speed); while (acc > 1 / 60) { step(G, 1 / 60); acc -= 1 / 60; } }
+      events(); if (cam) render(paused ? 0 : dt); if (n++ % 6 == 0) hud();
+      if (G.over !== null) { if (demo) G = newGame(2, 2); else if (!ended) { ended = true; finish(); } } else ended = false;
+    };
+    requestAnimationFrame(frame);
+  };
+  const hot = window.claude?.hot; hot?.snapshot?.(() => demo || G.over !== null ? {} : { G }); hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+}
+</script></body></html>
